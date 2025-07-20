@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local Portfolio Tracker</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+    <div id="lock-screen" class="app-container">
+        <div class="card">
+            <h2 id="lock-title">Set Your Password</h2>
+            <p id="lock-subtitle">This password encrypts your data locally.</p>
+            <form id="password-form">
+                <input type="password" id="password-input" placeholder="Enter Password" required>
+                <button type="submit" id="password-button">Set & Unlock</button>
+            </form>
+            <p id="error-message" class="error"></p>
+        </div>
+    </div>
+
+    <div id="app" class="app-container hidden">
+        <nav class="side-nav">
+            <ul>
+                <li><a href="#home" id="nav-home" class="active">Home</a></li>
+                <li><a href="#transactions" id="nav-transactions">Transactions</a></li>
+            </ul>
+        </nav>
+        <main class="main-content">
+            <header class="app-header">
+                <div class="header-left">
+                    <h1 id="page-title">Portfolio Overview</h1>
+                    <button id="refresh-prices-button">🔄 Refresh Prices</button>
+                </div>
+                <div class="header-right">
+                    <div class="total-value-container">
+                        <span class="total-label">Total Value</span>
+                        <span id="total-value">€0.00</span>
+                        <div id="current-performance"></div>
+                    </div>
+                    <button id="lock-app-button">Lock App</button>
+                </div>
+            </header>
+            <div id="page-content"></div>
+        </main>
+    </div>
+
+    <script type="module" src="script.js"></script>
+</body>
+</html>
