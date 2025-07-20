@@ -55,6 +55,7 @@ body {
 
 .total-value-container {
     text-align: right;
+    margin: 0.5rem;
 }
 .total-label {
     font-size: 0.9rem;
@@ -101,11 +102,6 @@ button {
 button:hover {
     background-color: #2563eb;
 }
-#lock-app-button {
-    background-color: var(--card-color);
-    border: 1px solid var(--border-color);
-    color: var(--text-color);
-}
 .search-item {
 	flex-grow: 1;
     background-color: var(--bg-color);
@@ -119,6 +115,35 @@ button:hover {
 	user-select: none;
 }
 
+#transaction-type-container {
+    margin-bottom: 1rem;
+    width: 100%;
+}
+
+#transaction-type-container label {
+    margin-bottom: 0.5rem;
+    opacity: 0.8;
+    font-size: 0.95rem;
+}
+
+#transaction-type {
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    padding: 0.75rem;
+    font-size: 1rem;
+    transition: border-color 0.2s ease;
+    appearance: none; /* hides default arrow in most browsers */
+    cursor: pointer;
+}
+
+#transaction-type:focus {
+    outline: none;
+    border-color: var(--primary-color);
+}
+
+
 /* Positions List */
 .position-item {
     display: grid;
@@ -127,7 +152,6 @@ button:hover {
     gap: 1rem;
     padding: 1rem 0;
     border-bottom: 1px solid var(--border-color);
-    cursor: pointer;
 }
 .position-item:last-child {
     border-bottom: none;
@@ -322,6 +346,12 @@ button:disabled {
     transition: background-color 0.2s, color 0.2s;
 }
 
+#lock-app-button {
+    background-color: var(--card-color);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+}
+
 .side-nav a:hover {
     background-color: var(--card-color);
     color: var(--primary-color);
@@ -330,4 +360,32 @@ button:disabled {
 .side-nav a.active {
     background-color: var(--primary-color);
     color: white;
+}
+
+/* Transactions List */
+.transaction-header, .transaction-item {
+    display: grid;
+    grid-template-columns: 1fr 1fr 2fr 1fr 1fr 1fr;
+    gap: 1rem;
+    padding: 1rem;
+    align-items: center;
+}
+
+.transaction-header {
+    font-weight: bold;
+    opacity: 0.7;
+    border-bottom: 2px solid var(--border-color);
+    margin-bottom: 0.5rem;
+}
+
+.transaction-item {
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-color);
+    font-size: 0.95rem;
+    padding-bottom: 2rem;
+    padding-top: 2rem;
+}
+
+.transaction-item:last-child {
+    border-bottom: none;
 }

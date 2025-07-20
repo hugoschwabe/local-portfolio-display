@@ -1,4 +1,4 @@
-import { formatCurrency, getQuoteAPI, getHistoricalDataAPI, convertToEUR } from './shared.js';
+import { formatCurrency, getHistoricalDataAPI, convertToEUR } from './shared.js';
 
 export const renderHome = (transactions, exchangeRates) => {
     const positionsList = document.getElementById('positions-list');
@@ -6,9 +6,9 @@ export const renderHome = (transactions, exchangeRates) => {
     const yearlyPerformanceContainer = document.getElementById('yearly-performance');
     let portfolioChart;
 
-    const calculatePositions = () => {
+    const calculatePositions = (currentTransactions) => {
         const positions = {};
-        transactions.forEach(t => {
+        currentTransactions.forEach(t => {
             if (!positions[t.symbol]) {
                 positions[t.symbol] = { 
                     symbol: t.symbol, 
@@ -82,14 +82,14 @@ export const renderHome = (transactions, exchangeRates) => {
         });
     };
 
-    const rebuildPortfolioHistory = async () => {
-        const assets = calculatePositions();
+    const rebuildPortfolioHistory = async (currentTransactions) => {
+        const assets = calculatePositions(currentTransactions);
         if (assets.length === 0) {
             return [];
         }
 
         const today = new Date().toISOString().split('T')[0];
-        const earliestPurchaseDate = transactions.reduce((earliest, t) => {
+        const earliestPurchaseDate = currentTransactions.reduce((earliest, t) => {
             return new Date(t.date) < new Date(earliest) ? t.date : earliest;
         }, today);
 
@@ -112,7 +112,7 @@ export const renderHome = (transactions, exchangeRates) => {
             }
         });
         
-        transactions.forEach(t => allDates.add(t.date));
+        currentTransactions.forEach(t => allDates.add(t.date));
 
         const sortedDates = Array.from(allDates).sort((a, b) => new Date(a) - new Date(b));
 
@@ -124,7 +124,7 @@ export const renderHome = (transactions, exchangeRates) => {
 
             const currentPositions = {};
 
-            transactions.forEach(t => {
+            currentTransactions.forEach(t => {
                 if (new Date(t.date) <= new Date(date)) {
                     if (!currentPositions[t.symbol]) {
                         currentPositions[t.symbol] = { quantity: 0, totalCost: 0, currency: t.currency, name: t.name };
@@ -362,30 +362,12 @@ export const renderHome = (transactions, exchangeRates) => {
         }
     };
 
-    const refreshAllPrices = async (updateHeader) => {
-        const refreshPricesButton = document.getElementById('refresh-prices-button');
-        refreshPricesButton.textContent = 'Refreshing...';
-        refreshPricesButton.disabled = true;
-
-        const assets = calculatePositions();
-        const pricePromises = assets.map(asset => getQuoteAPI(asset.symbol));
-        const results = await Promise.all(pricePromises);
-
-        results.forEach((quote, index) => {
-            if (quote && quote.price) {
-                assets[index].currentPrice = quote.price;
-            }
-        });
-
+    const updateView = async (assets, currentTransactions) => {
         renderPositions(assets);
-        const history = await rebuildPortfolioHistory();
+        const history = await rebuildPortfolioHistory(currentTransactions);
         renderChart(history);
         renderYearlyPerformance(history);
-        updateHeader(assets);
-        
-        refreshPricesButton.textContent = '🔄 Refresh Prices';
-        refreshPricesButton.disabled = false;
     };
 
-    return { refreshAllPrices, calculatePositions };
+    return { updateView };
 };

@@ -38,6 +38,7 @@ export const renderTransactions = (transactions, onTransactionAdded) => {
 
     const renderAllTransactions = () => {
         transactionsList.innerHTML = '';
+
         if (transactions.length === 0) {
             transactionsList.innerHTML = '<p style="text-align: center; opacity: 0.7;">No transactions yet.</p>';
             return;
@@ -55,7 +56,10 @@ export const renderTransactions = (transactions, onTransactionAdded) => {
         `;
         transactionsList.appendChild(header);
 
-        transactions.slice().reverse().forEach(t => {
+        // Sort by date descending (most recent first)
+        const sorted = [...transactions].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        sorted.forEach(t => {
             const transactionEl = document.createElement('div');
             transactionEl.className = `transaction-item ${t.type}`;
             transactionEl.innerHTML = `
@@ -69,6 +73,7 @@ export const renderTransactions = (transactions, onTransactionAdded) => {
             transactionsList.appendChild(transactionEl);
         });
     };
+
 
     const debounce = (func, delay) => {
         let timeout;

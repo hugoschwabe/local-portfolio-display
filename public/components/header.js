@@ -1,6 +1,6 @@
 import { formatCurrency } from './shared.js';
 
-export const renderHeader = (transactions, onLock) => {
+export const renderHeader = (onLock, onRefresh) => {
     const totalValueEl = document.getElementById('total-value');
     const currentPerformanceEl = document.getElementById('current-performance');
     const lockAppButton = document.getElementById('lock-app-button');
@@ -33,6 +33,7 @@ export const renderHeader = (transactions, onLock) => {
     };
 
     lockAppButton.addEventListener('click', onLock);
+    refreshPricesButton.addEventListener('click', onRefresh);
 
     return { updateHeader };
 };

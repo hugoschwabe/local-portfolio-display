@@ -168,6 +168,32 @@ export const convertToEUR = (amount, fromCurrency, exchangeRates) => {
     }
 };
 
+export const calculatePositions = (transactions, exchangeRates) => {
+    const positions = {};
+    transactions.forEach(t => {
+        if (!positions[t.symbol]) {
+            positions[t.symbol] = { 
+                symbol: t.symbol, 
+                name: t.name, 
+                quantity: 0, 
+                totalCost: 0, 
+                currency: t.currency 
+            };
+        }
+        const position = positions[t.symbol];
+        if (t.type === 'buy') {
+            position.quantity += t.quantity;
+            position.totalCost += t.quantity * t.price;
+        } else { // sell
+            position.quantity -= t.quantity;
+        }
+    });
+
+    return Object.values(positions).filter(p => p.quantity > 0).map(p => {
+        return { ...p, purchasePrice: p.totalCost / p.quantity };
+    });
+};
+
 export const formatCurrency = (amount) => {
     return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(amount);
 };
