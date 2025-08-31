@@ -11,11 +11,14 @@ export const App = () => {
     const navHome = document.getElementById('nav-home');
     const navTransactions = document.getElementById('nav-transactions');
     const pageTitle = document.getElementById('page-title');
+    const refreshButton = document.getElementById('refresh-prices-button');
+    const lockButton = document.getElementById('lock-app-button');
 
     let encryptionKey;
     let transactions = [];
     let exchangeRates = { EUR: 1 };
     let header, home;
+    let cache = {};
 
     const onLogin = async (key, initialTransactions) => {
         encryptionKey = key;
@@ -25,23 +28,27 @@ export const App = () => {
         
         exchangeRates = await getExchangeRatesAPI();
         header = renderHeader(transactions, onLock, refreshData);
-        home = renderHome(transactions, exchangeRates);
 
         await router();
 
         // Start auto-refresh
         setInterval(refreshData, 60000);
+
+        lockButton.addEventListener('click', onLock);
     };
 
     const onLock = () => {
         encryptionKey = null;
         transactions = [];
-        window.location.reload(); // Reload to clear state and show login
+        cache = {};
+        app.classList.add('hidden');
+        lockScreen.classList.remove('hidden');
     };
 
     const onTransactionAdded = (newTransaction) => {
         transactions.push(newTransaction);
         saveData(encryptionKey, transactions);
+        cache = {}; // Clear cache
         window.location.hash = '#home';
         router();
     };
@@ -57,7 +64,13 @@ export const App = () => {
             }
         });
 
-        header.updateHeader(assets);
+        // Calculate and cache totals
+        const totalValue = assets.reduce((total, asset) => total + (asset.currentPrice || asset.purchasePrice) * asset.quantity, 0);
+        const totalCost = assets.reduce((total, asset) => total + asset.purchasePrice * asset.quantity, 0);
+        cache.totalValue = totalValue;
+        cache.totalCost = totalCost;
+
+        header.updateHeader(cache);
 
         if (window.location.hash === '#home' || window.location.hash === '') {
             home.updateView(assets, transactions);
@@ -75,6 +88,16 @@ export const App = () => {
             pageTitle.textContent = 'Portfolio Overview';
             pageContent.innerHTML = `
                 <div class="card chart-container">
+                    <div class="chart-options">
+                        <button id="chart-day">1D</button>
+                        <button id="chart-week">1W</button>
+                        <button id="chart-month">1M</button>
+                        <button id="chart-year">1Y</button>
+                        <button id="chart-all" class="active">All</button>
+                        <label class="compare-label">
+                            <input type="checkbox" id="compare-msci"> Compare vs MSCI World
+                        </label>
+                    </div>
                     <canvas id="portfolio-chart"></canvas>
                 </div>
                 <div class="card">
@@ -86,7 +109,7 @@ export const App = () => {
                     <div id="yearly-performance"></div>
                 </div>
             `;
-            home = renderHome(transactions, exchangeRates);
+            home = renderHome(transactions, exchangeRates, cache);
             await refreshData();
         } else if (hash === '#transactions') {
             navTransactions.classList.add('active');

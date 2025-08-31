@@ -211,7 +211,45 @@ button:hover {
 .chart-container {
     height: 300px;
     padding: 1rem;
+    padding-top: 3rem;
     color: #e0e0e0;
+    position: relative;
+}
+
+.chart-options {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.chart-options button {
+    background-color: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    padding: 0.25rem 0.75rem;
+    font-size: 0.8rem;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.chart-options button.active {
+    background-color: var(--primary-color);
+    border-color: var(--primary-color);
+    color: white;
+}
+
+.compare-label {
+    display: flex;
+    align-items: center;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.compare-label input {
+    margin-right: 0.5rem;
 }
 
 /* Search Results */
@@ -386,6 +424,33 @@ button:disabled {
     padding-top: 2rem;
 }
 
-.transaction-item:last-child {
+/* Yearly Performance List */
+.yearly-performance-header, .yearly-performance-item {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 1rem;
+    padding: 1rem;
+    align-items: center;
+}
+
+.yearly-performance-header {
+    font-weight: bold;
+    opacity: 0.7;
+    border-bottom: 2px solid var(--border-color);
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.yearly-performance-item {
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-color);
+    font-size: 0.95rem;
+    padding-bottom: 1.5rem;
+    padding-top: 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.yearly-performance-item:last-child {
     border-bottom: none;
+    padding-bottom: 1rem;
 }

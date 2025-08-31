@@ -30,6 +30,7 @@ export const renderLogin = (onLogin) => {
         const password = passwordInput.value;
         const salt = getSalt();
         errorMessage.textContent = '';
+        passwordInput.value = '';
         
         try {
             const encryptionKey = await deriveKey(password, salt);
