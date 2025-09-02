@@ -3,9 +3,9 @@ import { formatCurrency, getHistoricalDataAPI, convertToEUR } from './shared.js'
 export const renderHome = (transactions, exchangeRates, cache) => {
     const positionsList = document.getElementById('positions-list');
     const chartCanvas = document.getElementById('portfolio-chart');
-        const yearlyPerformanceContainer = document.getElementById('yearly-performance');
+    const yearlyPerformanceContainer = document.getElementById('yearly-performance');
     let portfolioChart;
-    let chartPeriod = 'all'; // 'day', 'week', 'month', 'year', 'all'
+    let chartPeriod = 'ytd'; // 'day', 'week', 'month', 'year', 'ytd', 'all'
     let compareMsci = false;
 
     const chartOptionsButtons = {
@@ -13,6 +13,7 @@ export const renderHome = (transactions, exchangeRates, cache) => {
         week: document.getElementById('chart-week'),
         month: document.getElementById('chart-month'),
         year: document.getElementById('chart-year'),
+        ytd: document.getElementById('chart-ytd'),
         all: document.getElementById('chart-all'),
     };
     const compareMsciCheckbox = document.getElementById('compare-msci');
@@ -21,7 +22,7 @@ export const renderHome = (transactions, exchangeRates, cache) => {
         for (const period in chartOptionsButtons) {
             chartOptionsButtons[period].classList.toggle('active', period === chartPeriod);
         }
-        compareMsciCheckbox.checked = compareMsci;
+        compareMsciCheckbox.classList.toggle('active', compareMsci);
     };
 
     const setChartPeriod = (period) => {
@@ -40,8 +41,9 @@ export const renderHome = (transactions, exchangeRates, cache) => {
     chartOptionsButtons.week.addEventListener('click', () => setChartPeriod('week'));
     chartOptionsButtons.month.addEventListener('click', () => setChartPeriod('month'));
     chartOptionsButtons.year.addEventListener('click', () => setChartPeriod('year'));
+    chartOptionsButtons.ytd.addEventListener('click', () => setChartPeriod('ytd'));
     chartOptionsButtons.all.addEventListener('click', () => setChartPeriod('all'));
-    compareMsciCheckbox.addEventListener('change', toggleCompareMsci);
+    compareMsciCheckbox.addEventListener('click', toggleCompareMsci);
 
 
     const calculatePositions = (currentTransactions) => {
@@ -121,12 +123,9 @@ export const renderHome = (transactions, exchangeRates, cache) => {
     };
 
     const rebuildPortfolioHistory = async (currentTransactions) => {
-        if (cache.portfolioHistory) {
-            return cache.portfolioHistory;
-        }
         const assets = calculatePositions(currentTransactions);
         if (assets.length === 0) {
-            return [];
+            return { portfolioHistory: [], msciHistory: [] };
         }
 
         const today = new Date().toISOString().split('T')[0];
@@ -137,6 +136,8 @@ export const renderHome = (transactions, exchangeRates, cache) => {
         const allAssetHistory = await Promise.all(assets.map(asset => 
             getHistoricalDataAPI(asset.symbol, earliestPurchaseDate, today)
         ));
+
+        const msciRawData = await getMsciData(earliestPurchaseDate);
 
         const assetPriceMap = new Map();
         assets.forEach((asset, i) => {
@@ -154,10 +155,23 @@ export const renderHome = (transactions, exchangeRates, cache) => {
         });
         
         currentTransactions.forEach(t => allDates.add(t.date));
+        if(msciRawData) {
+            Object.keys(msciRawData).forEach(date => allDates.add(date));
+        }
 
         const sortedDates = Array.from(allDates).sort((a, b) => new Date(a) - new Date(b));
 
-        const newHistory = [];
+        const portfolioHistory = [];
+        const msciHistory = [];
+        let lastMsciValue = 0;
+        let msciShares = 0;
+        const dailyCashFlows = new Map();
+
+        currentTransactions.forEach(t => {
+            const amount = convertToEUR(t.quantity * t.price, t.currency, exchangeRates);
+            const flow = t.type === 'buy' ? amount : -amount;
+            dailyCashFlows.set(t.date, (dailyCashFlows.get(t.date) || 0) + flow);
+        });
 
         for (const date of sortedDates) {
             let dailyValue = 0;
@@ -173,8 +187,13 @@ export const renderHome = (transactions, exchangeRates, cache) => {
                     if (t.type === 'buy') {
                         currentPositions[t.symbol].quantity += t.quantity;
                         currentPositions[t.symbol].totalCost += t.quantity * t.price;
-                    } else {
-                        currentPositions[t.symbol].quantity -= t.quantity;
+                    } else { // sell
+                        const position = currentPositions[t.symbol];
+                        if (position.quantity > 0) {
+                            const avgCost = position.totalCost / position.quantity;
+                            position.totalCost -= avgCost * t.quantity;
+                        }
+                        position.quantity -= t.quantity;
                     }
                 }
             });
@@ -197,15 +216,47 @@ export const renderHome = (transactions, exchangeRates, cache) => {
             }
 
             if (dailyCost > 0) {
-                 newHistory.push({
+                 portfolioHistory.push({
                     date: date,
                     value: dailyValue,
                     cost: dailyCost
                 });
             }
-        }
 
-        return newHistory;
+            // MSCI Calculation
+            if (msciRawData) {
+                const msciValueForDate = msciRawData[date];
+                if (msciValueForDate) {
+                    lastMsciValue = msciValueForDate;
+                }
+
+                const cashFlow = dailyCashFlows.get(date) || 0;
+
+                if (lastMsciValue > 0) {
+                    msciShares += cashFlow / lastMsciValue;
+                }
+                
+                const msciValue = msciShares * lastMsciValue;
+                const msciCost = (msciHistory.length > 0 ? msciHistory[msciHistory.length - 1].cost : 0) + cashFlow;
+
+                if (msciCost > 0) {
+                    msciHistory.push({
+                        date: date,
+                        value: msciValue,
+                        cost: msciCost
+                    });
+                }
+            }
+        }
+        cache.portfolioHistory = portfolioHistory;
+        cache.msciHistory = msciHistory;
+        if (portfolioHistory.length > 0) {
+            cache.totalCost = portfolioHistory[portfolioHistory.length - 1].cost;
+        } else {
+            cache.totalCost = 0;
+        }
+        
+        return { portfolioHistory: cache.portfolioHistory, msciHistory: cache.msciHistory };
     };
 
     const renderYearlyPerformance = (history, currentTransactions) => {
@@ -217,8 +268,10 @@ export const renderHome = (transactions, exchangeRates, cache) => {
             return;
         }
 
-        const calculateYearlyReturn = (year, externalCashFlows, history) => {
-            const getMarketValueOnDate = (date, history) => {
+        const msciHistory = cache.msciHistory || [];
+
+        const calculateYearlyReturn = (year, externalCashFlows, history, msciHistory) => {
+            const getPointOnDate = (date, history) => {
                 const dateStr = date.toISOString().split('T')[0];
                 let bestPoint = null;
                 for (let i = history.length - 1; i >= 0; i--) {
@@ -227,36 +280,42 @@ export const renderHome = (transactions, exchangeRates, cache) => {
                         break;
                     }
                 }
-                return bestPoint ? bestPoint.value : 0;
+                return bestPoint || { value: 0, cost: 0 };
             };
 
+            const startPoint = getPointOnDate(new Date(year, 0, 0), history);
+            const endPoint = getPointOnDate(new Date(year, 11, 31), history);
+
+            const netCashFlow = externalCashFlows.reduce((sum, flow) => sum + flow.amount, 0);
+            const gainLoss = (endPoint.value - startPoint.value) - netCashFlow;
+
+            const msciStartPoint = getPointOnDate(new Date(year, 0, 0), msciHistory);
+            const msciEndPoint = getPointOnDate(new Date(year, 12, 31), msciHistory);
+            const msciGain = (msciEndPoint.value - msciEndPoint.cost) - (msciStartPoint.value - msciStartPoint.cost);
+
+            let roi = 0;
+            if (msciGain !== 0) {
+                roi = (gainLoss - msciGain) / Math.abs(msciGain) * 100;
+            } else {
+                if (gainLoss > 0) {
+                    roi = 100;
+                } else if (gainLoss < 0) {
+                    roi = -100;
+                }
+            }
+
             const startDate = new Date(year, 0, 1);
-            const endDate = new Date(year, 11, 31);
-            const totalDays = (endDate - startDate) / (1000 * 60 * 60 * 24) + 1;
-
-            const startValue = getMarketValueOnDate(new Date(year, 0, 0), history);
-            const endValue = getMarketValueOnDate(endDate, history);
-
-            let netCashFlow = 0;
+            const totalDays = (new Date(year, 12, 31) - startDate) / (1000 * 60 * 60 * 24) + 1;
             let weightedCashFlowSum = 0;
-
             for (const flow of externalCashFlows) {
-                netCashFlow += flow.amount;
-
                 const flowDate = new Date(flow.date);
                 const daysIn = (flowDate - startDate) / (1000 * 60 * 60 * 24);
-                
                 const weight = (totalDays - daysIn) / totalDays;
                 weightedCashFlowSum += flow.amount * weight;
             }
+            const averageCapital = startPoint.value + weightedCashFlowSum;
 
-            const gainLoss = endValue - startValue - netCashFlow;
-            const averageCapital = startValue + weightedCashFlowSum;
-
-            if (averageCapital === 0) return { roi: '0.00%', gainLoss, averageCapital };
-
-            const roi = (gainLoss / averageCapital) * 100;
-            return { roi: roi.toFixed(2) + '%', gainLoss, averageCapital };
+            return { roi, gainLoss, msciGain, averageCapital };
         };
 
         const performanceByYear = {};
@@ -274,7 +333,8 @@ export const renderHome = (transactions, exchangeRates, cache) => {
             <div style="text-align: left;">Year</div>
             <div style="text-align: right;">Avg. Capital</div>
             <div style="text-align: right;">Change</div>
-            <div style="text-align: right;">ROI</div>
+            <div style="text-align: right;">MSCI World</div>
+            <div style="text-align: right;">Outperformance</div>
         `;
         yearlyPerformanceContainer.appendChild(header);
 
@@ -290,7 +350,7 @@ export const renderHome = (transactions, exchangeRates, cache) => {
                 };
             });
 
-            const { roi, gainLoss, averageCapital } = calculateYearlyReturn(year, externalCashFlows, history);
+            const { roi, gainLoss, msciGain, averageCapital } = calculateYearlyReturn(year, externalCashFlows, history, msciHistory);
             
             const performanceEl = document.createElement('div');
             performanceEl.className = 'yearly-performance-item';
@@ -300,17 +360,49 @@ export const renderHome = (transactions, exchangeRates, cache) => {
                 <div class="position-gain ${gainLoss >= 0 ? 'positive' : 'negative'}" style="text-align: right;">
                     ${formatCurrency(gainLoss)}
                 </div>
-                <div class="position-gain ${gainLoss >= 0 ? 'positive' : 'negative'}" style="text-align: right;">
-                    ${roi}
+                <div class="position-gain ${msciGain >= 0 ? 'positive' : 'negative'}" style="text-align: right;">
+                    ${formatCurrency(msciGain)}
+                </div>
+                <div class="position-gain ${roi >= 0 ? 'positive' : 'negative'}" style="text-align: right;">
+                    ${roi.toFixed(2)}%
                 </div>
             `;
             yearlyPerformanceContainer.appendChild(performanceEl);
         }
 
-        // --- Total Performance (Simple Gain/Loss on Total Cost) ---
-        const { totalValue, totalCost } = cache;
-        const totalGainLoss = totalValue - totalCost;
-        let totalGainLossPercent = totalCost > 0 ? (totalGainLoss / totalCost) * 100 : 0;
+        // Total Performance (Simple Gain/Loss on Total Cost)
+        const yearlyGains = sortedYears.map(year => {
+            const yearTransactions = currentTransactions.filter(t => new Date(t.date).getFullYear() == year);
+            const externalCashFlows = yearTransactions.map(t => {
+                const amount = convertToEUR(t.quantity * t.price, t.currency, exchangeRates);
+                return {
+                    date: t.date,
+                    amount: t.type === 'buy' ? amount : -amount
+                };
+            });
+            return calculateYearlyReturn(year, externalCashFlows, history, msciHistory).gainLoss;
+        });
+
+        const totalGainLoss = yearlyGains.reduce((a, b) => a + b, 0);
+        cache.totalGainLoss = totalGainLoss;
+        console.log(`chained gain: ${totalGainLoss}`)
+
+        const finalPoint = history[history.length - 1];
+        console.log(`direct gain: ${finalPoint.value - finalPoint.cost}`);
+
+
+        const totalMsciGain = msciHistory.length > 0 ? msciHistory[msciHistory.length - 1].value - msciHistory[msciHistory.length - 1].cost : 0;
+        
+        let totalRoi = 0;
+        if (totalMsciGain !== 0) {
+            totalRoi = (totalGainLoss - totalMsciGain) / Math.abs(totalMsciGain) * 100;
+        } else {
+            if (totalGainLoss > 0) {
+                totalRoi = 100;
+            } else if (totalGainLoss < 0) {
+                totalRoi = -100;
+            }
+        }
 
         const totalEl = document.createElement('div');
         totalEl.className = 'yearly-performance-item';
@@ -321,8 +413,11 @@ export const renderHome = (transactions, exchangeRates, cache) => {
             <div class="position-gain ${totalGainLoss >= 0 ? 'positive' : 'negative'}" style="text-align: right;">
                 ${formatCurrency(totalGainLoss)}
             </div>
-            <div class="position-gain ${totalGainLoss >= 0 ? 'positive' : 'negative'}" style="text-align: right;">
-                ${totalGainLossPercent.toFixed(2)}%
+            <div class="position-gain ${totalMsciGain >= 0 ? 'positive' : 'negative'}" style="text-align: right;">
+                ${formatCurrency(totalMsciGain)}
+            </div>
+            <div class="position-gain ${totalRoi >= 0 ? 'positive' : 'negative'}" style="text-align: right;">
+                ${totalRoi.toFixed(2)}%
             </div>
         `;
         yearlyPerformanceContainer.appendChild(totalEl);
@@ -347,6 +442,9 @@ export const renderHome = (transactions, exchangeRates, cache) => {
                 case 'year':
                     startDate = new Date(today.setFullYear(today.getFullYear() - 1));
                     break;
+                case 'ytd':
+                    startDate = new Date(now.getFullYear(), 0, 1);
+                    break;
             }
         }
 
@@ -366,36 +464,11 @@ export const renderHome = (transactions, exchangeRates, cache) => {
             return;
         }
 
-        // --- TWRR CALCULATION (No changes here) ---
-        const periodStartDate = new Date(periodHistory[0].date);
-        const priorPoint = fullHistory.slice().reverse().find(p => new Date(p.date) < periodStartDate);
-        let previousDayValue = priorPoint ? priorPoint.value : 0;
-        let previousDayCost = priorPoint ? priorPoint.cost : 0;
-        const chartData = [];
-        let cumulativeGrowthFactor = 1.0;
-        let baselineGrowthFactor = null;
-        for (const currentDay of periodHistory) {
-            const startValue = previousDayValue;
-            const endValue = currentDay.value;
-            const cashFlow = currentDay.cost - previousDayCost;
-            let subPeriodReturn = 0;
-            if (startValue !== 0) {
-                subPeriodReturn = (endValue - startValue - cashFlow) / startValue;
-            }
-            cumulativeGrowthFactor *= (1 + subPeriodReturn);
-            if (baselineGrowthFactor === null) {
-                baselineGrowthFactor = cumulativeGrowthFactor;
-            }
-            let twrr = 0;
-            if (baselineGrowthFactor !== 0) {
-                twrr = ((cumulativeGrowthFactor / baselineGrowthFactor) - 1) * 100;
-            }
-            chartData.push(twrr);
-            previousDayValue = currentDay.value;
-            previousDayCost = currentDay.cost;
-        }
+        // Absolute Gain Calculation
+        const firstGain = periodHistory[0].value - periodHistory[0].cost;
+        const chartData = periodHistory.map(h => (h.value - h.cost) - firstGain);
 
-        // --- MODIFIED: Crosshair Plugin to follow the mouse cursor (X and Y) ---
+        // Crosshair Plugin to follow the mouse cursor
         const crosshairPlugin = {
             id: 'crosshair',
             afterEvent: (chart, args) => {
@@ -456,44 +529,39 @@ export const renderHome = (transactions, exchangeRates, cache) => {
             tension: 0.4,
             pointBackgroundColor: borderColor,
             pointRadius: 0,
-            pointHoverRadius: 0, // <-- MODIFIED: This hides the point on hover
+            pointHoverRadius: 0,
             pointHoverBackgroundColor: borderColor,
         }];
         
-        // --- MSCI LOGIC (No changes here) ---
+        // MSCI logic
         if (compareMsci) {
-            if (!cache.msciHistory && fullHistory.length > 0) {
-                const portfolioStartDate = fullHistory[0].date;
-                console.log(`Fetching complete MSCI history since ${portfolioStartDate}...`);
-                cache.msciHistory = await getMsciData(portfolioStartDate);
-            }
-            const msciFullHistory = cache.msciHistory || [];
-            const portfolioDates = new Set(periodHistory.map(p => p.date));
-            const msciFilteredHistory = msciFullHistory.filter(m => portfolioDates.has(m.date));
-            if (msciFilteredHistory.length > 0) {
-                const msciStartValue = msciFilteredHistory[0].value;
-                const msciValueMap = new Map(msciFilteredHistory.map(m => [m.date, m.value]));
-                const msciChartData = periodHistory.map(h => {
-                    const msciValueOnDate = msciValueMap.get(h.date);
-                    if (msciValueOnDate === undefined) return null;
-                    const msciStartFactor = 1 + msciStartValue / 100;
-                    const msciCurrentFactor = 1 + msciValueOnDate / 100;
-                    return ((msciCurrentFactor / msciStartFactor) - 1) * 100;
+            if (cache.msciHistory && cache.msciHistory.length > 0) {
+                const msciPeriodHistory = cache.msciHistory.filter(h => {
+                    const hDate = new Date(h.date);
+                    const startDate = new Date(periodHistory[0].date);
+                    return hDate >= startDate;
                 });
-                datasets.push({
-                    label: 'MSCI World',
-                    data: msciChartData,
-                    borderColor: 'rgb(236, 236, 236)',
-                    borderWidth: 2,
-                    fill: false,
-                    tension: 0.4,
-                    pointRadius: 0,
-                    spanGaps: true,
-                });
+
+                if (msciPeriodHistory.length > 0) {
+                    const firstMsciGain = msciPeriodHistory[0].value - msciPeriodHistory[0].cost;
+                    const msciChartData = msciPeriodHistory.map(h => (h.value - h.cost) - firstMsciGain);
+
+                    datasets.push({
+                        label: 'MSCI World',
+                        data: msciChartData,
+                        borderColor: 'rgb(236, 236, 236)',
+                        borderWidth: 2,
+                        fill: false,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        spanGaps: true,
+                    });
+                }
             }
         }
 
         const ctx = chartCanvas.getContext('2d');
+        
         const data = { 
             labels: periodHistory.map(h => h.date),
             datasets: datasets
@@ -512,7 +580,7 @@ export const renderHome = (transactions, exchangeRates, cache) => {
                     ticks: {
                         color: 'white',
                         callback: function (value) {
-                            return value.toFixed(2) + '%';
+                            return formatCurrency(value);
                         }
                     },
                     grid: {
@@ -521,7 +589,45 @@ export const renderHome = (transactions, exchangeRates, cache) => {
                 },
                 x: {
                     ticks: {
-                        color: 'white'
+                        color: 'white',
+                        source: 'auto',
+                        autoSkip: true,
+                        callback: function(value, index, ticks) {
+                            const label = this.getLabelForValue(value);
+                            const date = new Date(label);
+                            const now = new Date();
+                            const isFirstMonth = now.getMonth() === 0;
+
+                            switch (chartPeriod) {
+                                case 'all':
+                                    if (date.getMonth() === 0 && date.getDate() === 1) {
+                                        return date.getFullYear();
+                                    }
+                                    return null;
+                                case 'year':
+                                    if (date.getDate() === 1) {
+                                        return date.toLocaleString('default', { month: 'short' });
+                                    }
+                                    return null;
+                                case 'ytd':
+                                    if (isFirstMonth) {
+                                        return date.getDate();
+                                    } else {
+                                        if (date.getDate() === 1) {
+                                            return date.toLocaleString('default', { month: 'short' });
+                                        }
+                                        return null;
+                                    }
+                                case 'month':
+                                    return date.getDate();
+                                case 'week':
+                                    return date.toLocaleString('default', { weekday: 'short' });
+                                case 'day':
+                                    return date.getHours() + ':00';
+                                default:
+                                    return label;
+                            }
+                        }
                     },
                     grid: {
                         color: 'rgba(255, 255, 255, 0.1)'
@@ -534,13 +640,16 @@ export const renderHome = (transactions, exchangeRates, cache) => {
                     position: 'cursor', // Use our new custom positioner
                     displayColors: false,
                     callbacks: {
+                        title: function(context) {
+                            return periodHistory[context[0].dataIndex].date;
+                        },
                         label: function (context) {
                             let label = context.dataset.label || '';
                             if (label) {
                                 label += ': ';
                             }
                             if (context.parsed.y !== null) {
-                                label += context.parsed.y.toFixed(2) + '%';
+                                label += formatCurrency(context.parsed.y);
                             }
                             return label;
                         }
@@ -550,15 +659,33 @@ export const renderHome = (transactions, exchangeRates, cache) => {
             segment: {
                 borderColor: ctx => {
                     if (ctx.datasetIndex === 0) {
-                        const y = ctx.p1.parsed.y;
-                        return y >= 0 ? green : red;
+                        const y0 = ctx.p0.parsed.y;
+                        const y1 = ctx.p1.parsed.y;
+
+                        if (y0 * y1 < 0) {
+                            const gradient = ctx.chart.ctx.createLinearGradient(ctx.p0.x, ctx.p0.y, ctx.p1.x, ctx.p1.y);
+                            const t = -y0 / (y1 - y0);
+                            const color0 = y0 < 0 ? red : green;
+                            const color1 = y1 < 0 ? red : green;
+                            const t_safe = Math.max(0, Math.min(1, t));
+
+                            gradient.addColorStop(0, color0);
+                            gradient.addColorStop(t_safe, color0);
+                            gradient.addColorStop(t_safe, color1);
+                            gradient.addColorStop(1, color1);
+                            return gradient;
+                        } else {
+                            return y0 >= 0 ? green : red;
+                        }
                     }
                     return undefined;
                 },
                 backgroundColor: ctx => {
                     if (ctx.datasetIndex === 0) {
-                        const y = ctx.p1.parsed.y;
-                        return y >= 0 ? 'rgba(50, 205, 50, 0.05)' : 'rgba(220, 20, 60, 0.05)';
+                        const y0 = ctx.p0.parsed.y;
+                        const bg_green = 'rgba(50, 205, 50, 0.05)';
+                        const bg_red = 'rgba(220, 20, 60, 0.05)';
+                        return y0 >= 0 ? bg_green : bg_red;
                     }
                     return undefined;
                 }
@@ -590,57 +717,23 @@ export const renderHome = (transactions, exchangeRates, cache) => {
     };
 
     const getMsciData = async (startDate) => {
-        if (cache.msciHistory) {
-            return cache.msciHistory;
-        }
-
         const today = new Date();
         const msciRawData = await getHistoricalDataAPI('URTH', startDate, today.toISOString().split('T')[0]);
 
         if (!msciRawData || Object.keys(msciRawData).length === 0) {
-            return [];
+            return null;
         }
-
-        const msciHistory = [];
-        let startValue = 0;
-        let lastKnownValue = 0;
-
-        // Iterate through each day from the start date to today
-        let currentDate = new Date(startDate);
-        while (currentDate <= today) {
-            const currentDateString = currentDate.toISOString().split('T')[0];
-
-            // Check if data exists for the current day
-            if (msciRawData.hasOwnProperty(currentDateString)) {
-                const value = msciRawData[currentDateString];
-                // Set the starting value on the first day data is found
-                if (startValue === 0) {
-                    startValue = value;
-                }
-                // Update the last known value
-                lastKnownValue = value;
-            }
-
-            // Only start calculating and pushing once we have the first data point
-            if (startValue !== 0) {
-                const percentageChange = ((lastKnownValue - startValue) / startValue) * 100;
-                msciHistory.push({ date: currentDateString, value: percentageChange });
-            }
-
-            // Move to the next day
-            currentDate.setDate(currentDate.getDate() + 1);
-        }
-
-        cache.msciHistory = msciHistory;
-        return msciHistory;
+        
+        return msciRawData;
     };
 
     const updateView = async (assets, currentTransactions) => {
         renderPositions(assets);
-        const history = await rebuildPortfolioHistory(currentTransactions);
-        cache.portfolioHistory = history; // Cache the result
-        renderChart(history, false);
-        renderYearlyPerformance(history, currentTransactions);
+        const { portfolioHistory, msciHistory } = await rebuildPortfolioHistory(currentTransactions);
+        cache.portfolioHistory = portfolioHistory;
+        cache.msciHistory = msciHistory;
+        renderChart(portfolioHistory, false);
+        renderYearlyPerformance(portfolioHistory, currentTransactions);
         updateChartOptionsUI();
     };
 

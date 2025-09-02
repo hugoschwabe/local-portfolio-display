@@ -61,7 +61,13 @@ app.get('/proxy', async (req, res) => {
   if (!targetUrl) return res.status(400).send('Missing URL parameter');
 
   try {
-    const response = await fetch(targetUrl);
+    const response = await fetch(targetUrl, {
+      headers: {
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+      }
+    });
     const contentType = response.headers.get('content-type');
     res.set('Content-Type', contentType);
     const body = await response.text();

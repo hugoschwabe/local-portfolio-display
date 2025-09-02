@@ -5,11 +5,8 @@ export const renderHeader = (transactions, onLock, refreshData) => {
     const currentPerformanceEl = document.getElementById('current-performance');
     const refreshButton = document.getElementById('refresh-prices-button');
 
-    refreshButton.addEventListener('click', refreshData);
-
     const updateHeader = (cache) => {
-        const { totalValue, totalCost } = cache;
-        const totalGainLoss = totalValue - totalCost;
+        const { totalValue, totalCost, totalGainLoss } = cache;
         const totalGainLossPercent = totalCost > 0 ? (totalGainLoss / totalCost) * 100 : 0;
 
         totalValueEl.textContent = formatCurrency(totalValue);

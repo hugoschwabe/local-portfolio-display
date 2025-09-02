@@ -23,17 +23,28 @@
 
     <div id="app" class="app-container hidden">
         <nav class="side-nav">
-            <ul>
-                <li><a href="#home" id="nav-home" class="active">Home</a></li>
-                <li><a href="#transactions" id="nav-transactions">Transactions</a></li>
-            </ul>
-            <button id="lock-app-button">Lock App</button>
+            <a href="#" id="refresh-prices-button" class="nav-item">
+                <img src="/assets/refresh.svg" alt="Refresh Icon" class="nav-icon">
+                <span>Refresh</span>
+            </a>
+            <a href="#home" id="nav-home" class="nav-item active">
+                <img src="/assets/home.svg" alt="Home Icon" class="nav-icon">
+                <span>Home</span>
+            </a>
+            <a href="#transactions" id="nav-transactions" class="nav-item">
+                <img src="/assets/transactions.svg" alt="Transactions Icon" class="nav-icon">
+                <span>Transactions</span>
+            </a>
+            <a href="#" id="lock-app-button" class="nav-item nav-item-bottom">
+                <img src="/assets/lock.svg" alt="Lock Icon" class="nav-icon">
+                <span>Lock App</span>
+            </a>
         </nav>
+
         <main class="main-content">
             <header class="app-header">
                 <div class="header-left">
                     <h1 id="page-title">Portfolio Overview</h1>
-                    <button id="refresh-prices-button">🔄 Refresh Prices</button>
                 </div>
                 <div class="header-right">
                     <div class="total-value-container">

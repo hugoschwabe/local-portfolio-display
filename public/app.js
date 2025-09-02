@@ -10,9 +10,9 @@ export const App = () => {
     const pageContent = document.getElementById('page-content');
     const navHome = document.getElementById('nav-home');
     const navTransactions = document.getElementById('nav-transactions');
+    const navRefreshButton = document.getElementById('refresh-prices-button');
+    const navLockButton = document.getElementById('lock-app-button');
     const pageTitle = document.getElementById('page-title');
-    const refreshButton = document.getElementById('refresh-prices-button');
-    const lockButton = document.getElementById('lock-app-button');
 
     let encryptionKey;
     let transactions = [];
@@ -34,7 +34,8 @@ export const App = () => {
         // Start auto-refresh
         setInterval(refreshData, 60000);
 
-        lockButton.addEventListener('click', onLock);
+        navRefreshButton.addEventListener('click', refreshData);
+        navLockButton.addEventListener('click', onLock);
     };
 
     const onLock = () => {
@@ -64,17 +65,21 @@ export const App = () => {
             }
         });
 
-        // Calculate and cache totals
+        if (window.location.hash === '#home' || window.location.hash === '') {
+            await home.updateView(assets, transactions);
+        }
+
         const totalValue = assets.reduce((total, asset) => total + (asset.currentPrice || asset.purchasePrice) * asset.quantity, 0);
-        const totalCost = assets.reduce((total, asset) => total + asset.purchasePrice * asset.quantity, 0);
         cache.totalValue = totalValue;
-        cache.totalCost = totalCost;
+
+        if (cache.portfolioHistory && cache.portfolioHistory.length > 0) {
+            const lastHistoryPoint = cache.portfolioHistory[cache.portfolioHistory.length - 1];
+            lastHistoryPoint.value = totalValue;
+        } else {
+            cache.totalGainLoss = 0;
+        }
 
         header.updateHeader(cache);
-
-        if (window.location.hash === '#home' || window.location.hash === '') {
-            home.updateView(assets, transactions);
-        }
     };
 
     const router = async () => {
@@ -93,10 +98,9 @@ export const App = () => {
                         <button id="chart-week">1W</button>
                         <button id="chart-month">1M</button>
                         <button id="chart-year">1Y</button>
-                        <button id="chart-all" class="active">All</button>
-                        <label class="compare-label">
-                            <input type="checkbox" id="compare-msci"> Compare vs MSCI World
-                        </label>
+                        <button id="chart-ytd" class="active">YTD</button>
+                        <button id="chart-all">All</button>
+                        <button id="compare-msci">Compare vs MSCI World</button>
                     </div>
                     <canvas id="portfolio-chart"></canvas>
                 </div>

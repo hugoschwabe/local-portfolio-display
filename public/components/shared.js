@@ -52,7 +52,7 @@ export const saveData = async (encryptionKey, transactions) => {
     const dataToSave = { transactions };
     const encryptedData = await encryptData(encryptionKey, dataToSave);
     await fetch('/api/transactions', {
-        method: 'POST',
+        method: 'POST', 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ data: encryptedData })
     });
@@ -76,7 +76,8 @@ export const loadData = async (encryptionKey) => {
 export const searchAssetsAPI = async (query) => {
     if (!query) return [];
     try {
-        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v1/finance/search?q=${query}`);
+        const now = new Date().getTime();
+        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v1/finance/search?q=${query}&t=${now}`);
         const response = await fetch(`http://localhost:8080/proxy?url=${encodedURL}`);
         if (!response.ok) throw new Error('Network response was not ok');
         const data = await response.json();
@@ -89,7 +90,8 @@ export const searchAssetsAPI = async (query) => {
 
 export const getQuoteAPI = async (symbol) => {
     try {
-        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}`);
+        const now = new Date().getTime();
+        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?t=${now}`);
         const response = await fetch(`http://localhost:8080/proxy?url=${encodedURL}`);
         const data = await response.json();
 
@@ -120,7 +122,8 @@ export const getHistoricalDataAPI = async (symbol, from, to) => {
     try {
         const fromTimestamp = Math.floor(new Date(from).getTime() / 1000);
         const toTimestamp = Math.floor(new Date(to).getTime() / 1000);
-        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?period1=${fromTimestamp}&period2=${toTimestamp}&interval=1d`);
+        const now = new Date().getTime();
+        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?period1=${fromTimestamp}&period2=${toTimestamp}&interval=1d&t=${now}`);
         const response = await fetch(`http://localhost:8080/proxy?url=${encodedURL}`);
         const data = await response.json();
 
@@ -147,7 +150,7 @@ export const getHistoricalDataAPI = async (symbol, from, to) => {
 
 export const getExchangeRatesAPI = async () => {
     try {
-        const response = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+        const response = await fetch(`https://api.exchangerate-api.com/v4/latest/USD?t=${new Date().getTime()}`);
         const data = await response.json();
         return data.rates;
     } catch (error) {
