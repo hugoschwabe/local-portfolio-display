@@ -1,3 +1,5 @@
+
+
 export const getSalt = () => {
     let salt = localStorage.getItem('portfolio_salt');
     if (!salt) {
@@ -76,12 +78,11 @@ export const loadData = async (encryptionKey) => {
 export const searchAssetsAPI = async (query) => {
     if (!query) return [];
     try {
-        const now = new Date().getTime();
-        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v1/finance/search?q=${query}&t=${now}`);
-        const response = await fetch(`http://localhost:8080/proxy?url=${encodedURL}`);
-        if (!response.ok) throw new Error('Network response was not ok');
-        const data = await response.json();
-        return data.quotes.filter(q => q.shortname && q.symbol && !q.symbol.includes('=')); // Filter out non-tradable assets
+        const response = await fetch(`/api/yahoo/search?query=${encodeURIComponent(query)}`);
+        if (!response.ok) {
+            throw new Error('Failed to search assets');
+        }
+        return await response.json();
     } catch (error) {
         console.error('Failed to search assets:', error);
         throw new Error('Could not fetch search results.');
@@ -90,58 +91,38 @@ export const searchAssetsAPI = async (query) => {
 
 export const getQuoteAPI = async (symbol) => {
     try {
-        const now = new Date().getTime();
-        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?t=${now}`);
-        const response = await fetch(`http://localhost:8080/proxy?url=${encodedURL}`);
-        const data = await response.json();
-
-        if (data.chart.error) {
-            throw new Error(data.chart.error.description);
+        const response = await fetch(`/api/yahoo/quote?symbol=${encodeURIComponent(symbol)}`);
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(errorText || 'No price data available for this symbol.');
         }
-
-        const result = data.chart.result[0];
-        const meta = result.meta;
-
-        if (!meta || typeof meta.regularMarketPrice === 'undefined') {
-            throw new Error('No price data available for this symbol.');
-        }
-
-        return {
-            price: meta.regularMarketPrice,
-            name: result.meta.exchangeName || symbol,
-            symbol: meta.symbol,
-            currency: meta.currency
-        };
+        return await response.json();
     } catch (error) {
         console.error(`Failed to get quote for ${symbol}: ${error.message}`);
         return null;
     }
 };
 
+export const getAssetDetailsAPI = async (symbol) => {
+    try {
+        const response = await fetch(`/api/yahoo/summary?symbol=${encodeURIComponent(symbol)}`);
+        if (!response.ok) {
+            throw new Error('Failed to get asset details');
+        }
+        return await response.json();
+    } catch (error) {
+        console.error(`Failed to get asset details for ${symbol}: ${error.message}`);
+        return null;
+    }
+};
+
 export const getHistoricalDataAPI = async (symbol, from, to) => {
     try {
-        const fromTimestamp = Math.floor(new Date(from).getTime() / 1000);
-        const toTimestamp = Math.floor(new Date(to).getTime() / 1000);
-        const now = new Date().getTime();
-        const encodedURL = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?period1=${fromTimestamp}&period2=${toTimestamp}&interval=1d&t=${now}`);
-        const response = await fetch(`http://localhost:8080/proxy?url=${encodedURL}`);
-        const data = await response.json();
-
-        if (data.chart.error) {
-            throw new Error(data.chart.error.description);
+        const response = await fetch(`/api/yahoo/historical?symbol=${encodeURIComponent(symbol)}&from=${from}&to=${to}`);
+        if (!response.ok) {
+            throw new Error('Failed to get historical data');
         }
-
-        const result = data.chart.result[0];
-        const timestamps = result.timestamp;
-        const prices = result.indicators.quote[0].close;
-        
-        const historicalData = {};
-        timestamps.forEach((ts, i) => {
-            const date = new Date(ts * 1000).toISOString().split('T')[0];
-            historicalData[date] = prices[i];
-        });
-
-        return historicalData;
+        return await response.json();
     } catch (error) {
         console.error(`Failed to get historical data for ${symbol}: ${error.message}`);
         return null;
@@ -198,5 +179,35 @@ export const calculatePositions = (transactions, exchangeRates) => {
 };
 
 export const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(amount);
+    const locale = 'de-DE';
+    const currency = 'EUR';
+    
+    if (typeof amount !== 'number' || !isFinite(amount)) {
+        return new Intl.NumberFormat(locale, { style: 'currency', currency: currency }).format(0);
+    }
+
+    const absAmount = Math.abs(amount);
+    let value;
+    let suffix = '';
+
+    if (absAmount >= 1e12) {
+        value = amount / 1e12;
+        suffix = ' T €';
+    } else if (absAmount >= 1e9) {
+        value = amount / 1e9;
+        suffix = ' B €';
+    } else if (absAmount >= 1e6) {
+        value = amount / 1e6;
+        suffix = ' M €';
+    } else {
+        return new Intl.NumberFormat(locale, { style: 'currency', currency: currency }).format(amount);
+    }
+
+    // Format number with up to 2 decimal places, but only if needed
+    const numberFormatter = new Intl.NumberFormat(locale, {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+    });
+
+    return numberFormatter.format(value) + suffix;
 };
